@@ -1,0 +1,683 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Dijkstra — Menor Custo Acumulado</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700&family=JetBrains+Mono:wght@300;400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg: #0A0A0A;
+    --bg-raised: #101010;
+    --text: #F0EDE8;
+    --text-dim: rgba(240,237,232,0.46);
+    --text-faint: rgba(240,237,232,0.22);
+    --accent: #E8FF47;
+    --run: #3CFF6A;
+    --border: rgba(240,237,232,0.10);
+    --border-soft: rgba(240,237,232,0.05);
+    --display: 'Space Grotesk', sans-serif;
+    --mono: 'JetBrains Mono', monospace;
+  }
+
+  *{ margin:0; padding:0; box-sizing:border-box; }
+
+  html, body{ height:100%; background: var(--bg); color: var(--text); overflow:hidden; font-family: var(--display); }
+  body{
+    background-image:
+      radial-gradient(ellipse 80% 60% at 50% -10%, rgba(240,237,232,0.05), transparent 60%),
+      radial-gradient(ellipse 60% 50% at 100% 100%, rgba(232,255,71,0.035), transparent 60%);
+  }
+  ::selection{ background: var(--accent); color: #0A0A0A; }
+  a, button{ font-family: inherit; color: inherit; }
+
+  .progress-track{ position: fixed; top:0; left:0; right:0; height: 2px; background: var(--border-soft); z-index: 50; }
+  .progress-fill{ height: 100%; width: 10%; background: var(--accent); transition: width .6s cubic-bezier(.65,0,.35,1); }
+
+  .top-meta{
+    position: fixed; top: 20px; left: 32px; right: 32px;
+    display:flex; justify-content:space-between; align-items:center;
+    font-family: var(--mono); font-size: 11px; letter-spacing: .08em;
+    color: var(--text-dim); z-index: 40; pointer-events:none;
+  }
+  .top-meta .tag{ border:1px solid var(--border); padding: 4px 10px; border-radius: 100px; }
+  .top-meta .tag b{ color:var(--accent); font-weight:500; }
+
+  .deck{ display:flex; height:100vh; width:100%; transition: transform .75s cubic-bezier(.65,0,.35,1); will-change: transform; }
+  .slide{ min-width:100vw; height:100vh; flex-shrink:0; display:flex; flex-direction:column; justify-content:center; padding: 100px 90px 90px; position:relative; }
+  .slide-rail{ justify-content: flex-start; padding-top: 150px; }
+
+  .eyebrow{
+    font-family: var(--mono); font-size: 12px; letter-spacing: .18em; text-transform: uppercase;
+    color: var(--accent); display:flex; align-items:center; gap: 10px; margin-bottom: 22px;
+  }
+  .eyebrow::before{ content:''; width:6px; height:6px; background: var(--accent); border-radius: 50%; display:inline-block; }
+
+  h1{ font-family: var(--display); font-weight: 600; letter-spacing: -.02em; line-height: 1.02; font-size: clamp(40px, 5.4vw, 84px); max-width: 14ch; }
+  h2{ font-family: var(--display); font-weight: 500; font-size: clamp(26px, 3vw, 44px); letter-spacing: -.01em; max-width: 18ch; line-height: 1.1; }
+  .lede{ font-size: clamp(15px, 1.15vw, 19px); line-height: 1.6; color: var(--text-dim); max-width: 46ch; margin-top: 20px; font-weight: 300; }
+
+  .content-row{ display:flex; align-items:center; gap: 90px; margin-top: 10px; }
+  .content-row .col-text{ flex: 0 0 auto; max-width: 440px; }
+  .content-row .col-visual{ flex: 1; display:flex; justify-content:center; align-items:center; }
+
+  .reveal{
+    opacity:0; transform: translateY(18px);
+    transition: opacity .65s cubic-bezier(.2,.7,.3,1), transform .65s cubic-bezier(.2,.7,.3,1);
+    transition-delay: calc(var(--d, 0) * 90ms);
+  }
+  .slide.active .reveal{ opacity:1; transform:none; }
+
+  .prompt-line{ font-family: var(--mono); font-size: 13px; color: var(--text-faint); margin-top: 34px; display:flex; gap:10px; align-items:center; flex-wrap: wrap; }
+  .prompt-line .caret{ color: var(--accent); }
+
+  .bottom-bar{ position: fixed; bottom: 26px; left: 32px; right: 32px; display:flex; justify-content:space-between; align-items:flex-end; z-index: 40; pointer-events:none; }
+  .slide-count{ font-family: var(--mono); font-size: 12px; color: var(--text-dim); letter-spacing: .06em; }
+  .slide-count b{ color: var(--text); font-weight: 500; }
+
+  .nav-controls{ display:flex; gap: 10px; pointer-events:all; }
+  .nav-btn{
+    width: 42px; height: 42px; border-radius: 50%; border: 1px solid var(--border);
+    background: rgba(240,237,232,0.02); color: var(--text);
+    display:flex; align-items:center; justify-content:center; cursor:pointer;
+    transition: border-color .25s ease, background .25s ease, transform .2s ease;
+  }
+  .nav-btn:hover{ border-color: var(--accent); background: rgba(232,255,71,0.06); }
+  .nav-btn:active{ transform: scale(.92); }
+  .nav-btn:focus-visible{ outline: 2px solid var(--accent); outline-offset: 2px; }
+  .nav-btn svg{ width:16px; height:16px; }
+  .nav-btn.disabled{ opacity:.25; pointer-events:none; }
+
+  .dots{ position: fixed; right: 32px; top: 50%; transform: translateY(-50%); display:flex; flex-direction:column; gap: 10px; z-index: 40; }
+  .dot{ width: 6px; height: 6px; border-radius: 50%; background: var(--border); cursor:pointer; transition: background .3s ease, transform .3s ease, height .3s ease; }
+  .dot:hover{ background: var(--text-dim); }
+  .dot.active{ background: var(--accent); height: 20px; }
+
+  .hint-kbd{ font-family: var(--mono); font-size: 10px; color: var(--text-faint); letter-spacing: .1em; }
+
+  /* ================= HERO ================= */
+  .slide-hero{ justify-content:center; }
+  .hero-title{
+    font-family: var(--display); font-weight: 700; font-size: clamp(80px, 12vw, 170px);
+    line-height: .9; letter-spacing: -.03em; display:flex; align-items:baseline; gap: 22px;
+  }
+  .hero-title .accent-dot{ color: var(--accent); }
+  .hero-sub{ font-family: var(--mono); font-size: clamp(14px, 1.4vw, 20px); letter-spacing: .06em; color: var(--text-dim); margin-top: 18px; max-width: 58ch; }
+  .hero-sub b{ color: var(--text); font-weight:500; }
+
+  /* ================= ROUTE COMPARE (concept visual) ================= */
+  .depth-visual{ width: 340px; height: 380px; position:relative; }
+  .depth-node{
+    position:absolute; width:14px; height:14px; border-radius:50%;
+    background: var(--text-faint); transform: translate(-50%,-50%);
+  }
+  .depth-node.origin{ background: var(--accent); width:16px; height:16px; box-shadow: 0 0 16px rgba(232,255,71,.5); }
+  .depth-node.dest{ background: var(--text); }
+  .depth-line{ position:absolute; background: var(--border); transform-origin: 0 0; height:1px; }
+  .depth-line.cheap{ background: rgba(232,255,71,.55); height:2px; }
+  .depth-line.costly{ background: rgba(240,237,232,.2); height:1px; }
+  .depth-label{ position:absolute; font-family: var(--mono); font-size: 10px; color: var(--text-faint); letter-spacing:.06em; }
+  .depth-label.hi{ color: var(--accent); }
+
+  /* ================= PRIORITY QUEUE (heap by cost) ================= */
+  .queue-visual{ display:flex; flex-direction:row; gap: 8px; align-items:center; flex-wrap: wrap; }
+  .queue-cell{
+    min-width: 96px; height: 56px; border: 1px solid var(--border); background: var(--bg-raised); flex-shrink:0;
+    display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px; padding: 4px 8px;
+    font-family: var(--mono); font-size: 11px; color: var(--text-dim);
+  }
+  .queue-cell .cost{ font-size: 14px; }
+  .queue-cell.filled{ color: var(--text); border-color: rgba(240,237,232,0.18); }
+  .queue-cell.front{ border-color: rgba(232,255,71,.5); background: rgba(232,255,71,0.06); color: var(--accent); }
+  .queue-cell.front .cost{ color: var(--accent); }
+  .queue-caption-row{ display:flex; justify-content:space-between; font-family: var(--mono); font-size: 11px; color: var(--text-faint); letter-spacing:.08em; margin-top:10px; }
+
+  /* ================= PRIORITY CHIPS (fixed order / weights) ================= */
+  .flip-visual{ display:flex; flex-direction:column; gap: 14px; width: 420px; }
+  .flip-row-label{ font-family: var(--mono); font-size: 11px; color: var(--text-faint); letter-spacing:.08em; margin-bottom: 8px; }
+  .flip-row{ display:flex; gap: 6px; flex-wrap: wrap; }
+  .flip-chip{
+    flex:1 1 auto; min-width: 42px; border: 1px solid var(--border); background: var(--bg-raised);
+    display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px;
+    padding: 10px 4px; font-family: var(--mono); font-size: 10px; color: var(--text-dim);
+  }
+  .flip-chip .v{ font-size: 15px; color: var(--text); }
+  .flip-chip.hi{ border-color: rgba(232,255,71,.5); background: rgba(232,255,71,0.07); }
+  .flip-chip.hi .v{ color: var(--accent); }
+  .flip-chip.lo{ opacity:.55; }
+  .flip-arrow-down{ text-align:center; font-family: var(--mono); color: var(--text-faint); font-size: 18px; }
+
+  /* ================= LIST ROWS (modes / apps / formulas) ================= */
+  .apps-list{ display:flex; flex-direction:column; gap: 0; margin-top: 8px; max-width: 560px; }
+  .apps-list .app-item{ display:flex; justify-content:space-between; gap: 20px; padding: 14px 0; border-bottom: 1px solid var(--border-soft); font-family: var(--mono); font-size: 13px; }
+  .apps-list .app-item span:first-child{ color: var(--text); flex-shrink:0; }
+  .apps-list .app-item span:last-child{ color: var(--text-faint); text-align:right; }
+  .big-o{ font-family: var(--mono); font-size: clamp(26px, 3vw, 42px); color: var(--accent); letter-spacing: -.01em; }
+
+  /* ================= TRAIL (relaxation of distancias dict) ================= */
+  .trail-visual{ display:flex; flex-direction:column; gap: 8px; width: 380px; }
+  .trail-row{
+    border: 1px solid var(--border); background: var(--bg-raised); padding: 12px 18px;
+    font-family: var(--mono); font-size: 12px; color: var(--text-dim);
+    display:flex; justify-content:space-between; align-items:center;
+  }
+  .trail-row .k{ color: var(--text); }
+  .trail-row .tag{ font-size: 10px; color: var(--text-faint); letter-spacing:.08em; }
+  .trail-row.origin{ border-color: rgba(232,255,71,.5); background: rgba(232,255,71,0.06); }
+  .trail-row.origin .k{ color: var(--accent); }
+  .trail-row.origin .tag{ color: var(--accent); }
+  .trail-row.stale{ opacity:.45; }
+  .trail-row.stale .k{ text-decoration: line-through; text-decoration-color: rgba(240,237,232,.25); }
+
+  /* ================= ORDER FLOW (relaxation / lazy deletion steps) ================= */
+  .order-flow{ display:flex; flex-direction:column; gap: 10px; width: 400px; }
+  .order-step{
+    border: 1px solid var(--border); background: var(--bg-raised); padding: 14px 18px;
+    font-family: var(--mono); font-size: 12px; line-height:1.55; color: var(--text-dim);
+  }
+  .order-step b{ color: var(--accent); font-weight:500; }
+  .order-step.final{ border-color: rgba(232,255,71,.5); background: rgba(232,255,71,0.06); color: var(--text); }
+  .order-arrow-down{ text-align:center; font-family: var(--mono); color: var(--text-faint); font-size: 16px; }
+
+  /* ================= FAMILY GRID (BFS / DFS / Dijkstra / A*) ================= */
+  .family-grid{ display:grid; grid-template-columns: repeat(2, 1fr); gap: 12px; width: 560px; }
+  .family-card{ border: 1px solid var(--border); background: var(--bg-raised); padding: 18px 16px; font-family: var(--mono); }
+  .family-card .fam-name{ font-size: 15px; color: var(--text); margin-bottom: 10px; letter-spacing: .01em; }
+  .family-card .fam-struct{ font-size: 11px; color: var(--text-dim); line-height: 1.6; }
+  .family-card .fam-struct b{ color: var(--text); font-weight: 500; }
+  .family-card.current{ border-color: var(--accent); background: rgba(232,255,71,0.08); }
+  .family-card.current .fam-name{ color: var(--accent); }
+
+  /* ================= TERMINAL RAIL (signature) ================= */
+  .rail{ border: 1px solid var(--border); background: rgba(255,255,255,0.015); border-radius: 6px; padding: 6px 28px; width: min(760px, 90vw); }
+  .rail-line{
+    display:flex; align-items:flex-start; gap: 16px; padding: 10px 0;
+    border-bottom: 1px solid var(--border-soft); opacity: .35; transition: opacity .45s ease, color .45s ease;
+  }
+  .rail-line:last-child{ border-bottom:none; }
+  .rail-line .idx{ font-family: var(--mono); font-size: 11px; color: var(--text-faint); width: 22px; flex-shrink:0; padding-top: 3px; }
+  .rail-line .dot{ width: 8px; height: 8px; border-radius: 50%; background: var(--text-faint); margin-top: 6px; flex-shrink:0; transition: background .3s ease, box-shadow .3s ease; }
+  .rail-line .txt{ font-family: var(--mono); font-size: 13px; line-height:1.5; color: var(--text-dim); }
+  .rail-line.done{ opacity: 1; }
+  .rail-line.done .dot{ background: var(--accent); }
+  .rail-line.done .txt{ color: var(--text-faint); text-decoration: line-through; text-decoration-color: rgba(240,237,232,0.15); }
+  .rail-line.active{ opacity: 1; }
+  .rail-line.active .txt{ color: var(--text); }
+  .rail-line.active .dot{ background: var(--run); box-shadow: 0 0 10px rgba(60,255,106,.7); animation: blink 1.1s ease-in-out infinite; }
+  @keyframes blink{ 0%, 100% { opacity: 1; } 50% { opacity: .2; } }
+
+  /* ================= COST GRID (weighted route) ================= */
+  .path-grid{ display:grid; gap: 4px; }
+  .path-cell{
+    width: 46px; height: 46px; border: 1px solid var(--border); background: var(--bg-raised);
+    display:flex; flex-direction:column; align-items:center; justify-content:center;
+    font-family: var(--mono); font-size: 9px; color: var(--text-faint); line-height:1.2;
+    transition: background .3s ease, border-color .3s ease, color .3s ease;
+  }
+  .path-cell .cost-num{ font-size: 13px; }
+  .path-cell.blocked{ background: rgba(240,237,232,0.03); color: var(--text-faint); opacity:.4; text-decoration: line-through; }
+  .path-cell.origin{ border-color: var(--accent); color: var(--accent); background: rgba(232,255,71,0.08); }
+  .path-cell.dest{ border-color: rgba(240,237,232,.55); color: var(--text); background: rgba(240,237,232,0.05); }
+  .path-cell.route{ border-color: rgba(232,255,71,.4); color: var(--accent); background: rgba(232,255,71,0.05); }
+
+  @media (max-width: 760px){
+    .slide{ padding: 90px 26px 120px; }
+    .content-row{ flex-direction:column; gap:40px; }
+    .content-row .col-text{ max-width: 100%; }
+    .dots{ display:none; }
+    .path-cell{ width:34px; height:34px; }
+    .flip-visual{ width: 100%; }
+    .trail-visual{ width: 100%; }
+    .order-flow{ width: 100%; }
+    .family-grid{ width: 100%; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+    .family-card{ padding: 12px 10px; }
+    .queue-cell{ min-width: 74px; height: 48px; font-size:10px; }
+  }
+
+  @media (prefers-reduced-motion: reduce){ *{ animation: none !important; transition: none !important; } }
+</style>
+</head>
+<body>
+
+  <div class="progress-track"><div class="progress-fill" id="progressFill"></div></div>
+
+  <div class="top-meta">
+    <div class="tag">ALGORITMO · <b>DIJKSTRA</b></div>
+    <div class="tag hint-kbd">← / → PARA NAVEGAR</div>
+  </div>
+
+  <div class="deck" id="deck">
+
+    <!-- SLIDE 0 — HERO -->
+    <section class="slide slide-hero">
+      <div class="eyebrow reveal" style="--d:0">ALGORITMOS DE GRAFOS · CLASSE TESEU · CUSTO DE ARESTA</div>
+      <h1 class="hero-title reveal" style="--d:1">Dijkstra<span class="accent-dot">.</span></h1>
+      <div class="hero-sub reveal" style="--d:2">
+        Fila de prioridade ordenada por <b>custo acumulado</b>, não por ordem de chegada. Pela primeira vez nesta série, nem todo passo vale o mesmo — e é isso que decide o caminho vencedor.
+      </div>
+      <div class="prompt-line reveal" style="--d:3">
+        <span class="caret">$</span> teseu.dijkstra_alg(mapa, tipo_movimento='direcionado', tipo_distancia=None) <span style="color:var(--text-faint)">→</span> caminho, iterações, visitados, tempo
+      </div>
+    </section>
+
+    <!-- SLIDE 1 — CONCEITO -->
+    <section class="slide">
+      <div class="content-row">
+        <div class="col-text">
+          <div class="eyebrow reveal" style="--d:0">O CONCEITO</div>
+          <h2 class="reveal" style="--d:1">Menor custo, não menor número de passos</h2>
+          <p class="lede reveal" style="--d:2">
+            BFS e DFS tratam cada movimento como se custasse o mesmo. O Dijkstra não: cada aresta tem um <b style="color:var(--text)">peso</b>, e o algoritmo busca o caminho de <b style="color:var(--text)">menor soma total</b>, mesmo que isso signifique mais passos.
+          </p>
+          <p class="lede reveal" style="--d:3">
+            4 passos na diagonal sudeste custam 4 × 0.5 = 2.0. 4 passos ortogonais custam 4 × 1.0 = 4.0. Mesmo número de passos, custo bem diferente — e é o custo que o Dijkstra otimiza.
+          </p>
+        </div>
+        <div class="col-visual reveal" style="--d:2">
+          <div class="order-flow">
+            <div class="order-step">BFS pensa em passos: 4 passos são 4 passos, sempre — não importa a direção.</div>
+            <div class="order-arrow-down">↓</div>
+            <div class="order-step final">Dijkstra pensa em custo: 4 passos na diagonal SE = 4 × 0.5 = <b>2.0</b>. Bem mais barato que 4 passos comuns (4 × 1.0 = 4.0).</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLIDE 2 — FILA DE PRIORIDADE POR CUSTO -->
+    <section class="slide">
+      <div class="content-row">
+        <div class="col-text">
+          <div class="eyebrow reveal" style="--d:0">ESTRUTURA DE DADOS</div>
+          <h2 class="reveal" style="--d:1">Quem sai é sempre o mais barato</h2>
+          <p class="lede reveal" style="--d:2">
+            Nem fila, nem pilha: um <b style="color:var(--text)">heap</b> (fila de prioridade). Cada entrada é uma tupla <span style="color:var(--text)">(custo, desempate, posição)</span>, e <span style="color:var(--accent)">heapq.heappop()</span> sempre devolve a de menor custo primeiro.
+          </p>
+          <p class="lede reveal" style="--d:3">
+            Não importa a ordem em que as entradas foram empilhadas — o heap reordena sozinho. É essa propriedade que faz o Dijkstra sempre expandir o nó mais barato conhecido até agora.
+          </p>
+        </div>
+        <div class="col-visual reveal" style="--d:2">
+          <div>
+            <div class="queue-visual">
+              <div class="queue-cell front filled"><span class="cost">0.5</span><span>(1,1)</span></div>
+              <div class="queue-cell filled"><span class="cost">1.0</span><span>(0,1)</span></div>
+              <div class="queue-cell filled"><span class="cost">1.0</span><span>(1,0)</span></div>
+              <div class="queue-cell filled"><span class="cost">1.5</span><span>(1,-1)</span></div>
+            </div>
+            <div class="queue-caption-row">
+              <span>← sai o mais barato</span>
+              <span>heap reordena sozinho →</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLIDE 3 — PESOS DE MOVIMENTO -->
+    <section class="slide">
+      <div class="content-row">
+        <div class="col-text">
+          <div class="eyebrow reveal" style="--d:0">A PEÇA NOVA · PESO_MOVIMENTO</div>
+          <h2 class="reveal" style="--d:1">Nem todo passo custa o mesmo</h2>
+          <p class="lede reveal" style="--d:2">
+            <b style="color:var(--text)">peso_movimento(dx, dy)</b> dá um custo diferente pra cada tipo de deslocamento — a primeira vez, nesta série, que uma aresta deixa de valer sempre 1.
+          </p>
+          <p class="lede reveal" style="--d:3">
+            A diagonal sudeste é deliberadamente a mais barata de todas — mais barata até que um passo ortogonal. As outras diagonais são as mais caras.
+          </p>
+        </div>
+        <div class="col-visual reveal" style="--d:2">
+          <div class="apps-list">
+            <div class="app-item"><span>Ortogonais (N, S, L, O)</span><span>1.0</span></div>
+            <div class="app-item"><span>Diagonal sudeste (↘)</span><span>0.5 · mais barata</span></div>
+            <div class="app-item"><span>Demais diagonais (↗ ↙ ↖)</span><span>1.5 · mais caras</span></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLIDE 4 — CUSTO ACUMULADO E RELAXAMENTO -->
+    <section class="slide">
+      <div class="content-row">
+        <div class="col-text">
+          <div class="eyebrow reveal" style="--d:0">O DICIONÁRIO distancias</div>
+          <h2 class="reveal" style="--d:1">Uma célula pode ser "relaxada" mais de uma vez</h2>
+          <p class="lede reveal" style="--d:2">
+            <b style="color:var(--text)">distancias</b> guarda o menor custo já conhecido pra cada célula — não é um simples visitado/não-visitado. Se um caminho mais barato aparece depois, o valor é atualizado.
+          </p>
+          <p class="lede reveal" style="--d:3">
+            É a condição <span style="color:var(--accent)">nova_dist &lt; distancias.get((nx,ny), ∞)</span> que decide: só relaxa (atualiza custo e ponteiro de pai) quando a nova rota é realmente mais barata que a anterior.
+          </p>
+        </div>
+        <div class="col-visual reveal" style="--d:2">
+          <div class="trail-visual">
+            <div class="trail-row stale"><span class="k">distancias[(2,2)]</span><span>= 1.5 · via (1,2)</span></div>
+            <div class="trail-row origin"><span class="k">distancias[(2,2)]</span><span class="tag">= 1.0 · via (1,1), relaxado ✓</span></div>
+            <div class="trail-row"><span class="k">visitados[(2,2)]</span><span>= (1,1)</span></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLIDE 5 — HEAP COM ENTRADAS OBSOLETAS -->
+    <section class="slide">
+      <div class="content-row">
+        <div class="col-text">
+          <div class="eyebrow reveal" style="--d:0">fechados VS. visitados</div>
+          <h2 class="reveal" style="--d:1">O heap guarda entradas que já perderam a validade</h2>
+          <p class="lede reveal" style="--d:2">
+            Uma célula pode ser empurrada pro heap mais de uma vez, com custos diferentes, antes de ser processada. Em vez de remover a entrada antiga do heap (caro), o algoritmo usa <b style="color:var(--text)">exclusão preguiçosa</b>.
+          </p>
+          <p class="lede reveal" style="--d:3">
+            <b style="color:var(--text)">fechados</b> marca quem já foi finalizado. Quando uma entrada obsoleta sai do heap depois, o <span style="color:var(--accent)">continue</span> simplesmente a ignora.
+          </p>
+        </div>
+        <div class="col-visual reveal" style="--d:2">
+          <div class="order-flow">
+            <div class="order-step">(2,2) é relaxado 2x → duas entradas no heap: <b>(1.5, …)</b> e <b>(1.0, …)</b></div>
+            <div class="order-arrow-down">↓</div>
+            <div class="order-step">heappop() tira a mais barata primeiro → (1.0, …) é processada e vai pra <b>fechados</b></div>
+            <div class="order-arrow-down">↓</div>
+            <div class="order-step final">a entrada antiga (1.5, …) some do heap depois → já está em fechados → <span style="color:var(--accent)">continue</span>, ignorada ✓</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLIDE 6 — A ORDEM DOS VIZINHOS DEIXOU DE IMPORTAR -->
+    <section class="slide">
+      <div class="content-row">
+        <div class="col-text">
+          <div class="eyebrow reveal" style="--d:0">CONTRASTE COM BFS E DFS</div>
+          <h2 class="reveal" style="--d:1">O heap decide, não a lista de vizinhos</h2>
+          <p class="lede reveal" style="--d:2">
+            <i>direcionado</i> continua vivo — a mesma <b style="color:var(--text)">_movimentos_por_direcao_alvo</b> (bússola recalculada por nó) roda aqui também. Mas, no Dijkstra, a ordem em que os vizinhos são visitados <b style="color:var(--accent)">não muda o resultado</b>.
+          </p>
+          <p class="lede reveal" style="--d:3">
+            Todo vizinho válido é relaxado e empurrado pro heap, em qualquer ordem. Quem manda na sequência de expansão é sempre o menor custo acumulado — não a posição na lista.
+          </p>
+        </div>
+        <div class="col-visual reveal" style="--d:2">
+          <div class="flip-visual">
+            <div>
+              <div class="flip-row-label">ORDEM DE ITERAÇÃO SOBRE OS VIZINHOS</div>
+              <div class="flip-row">
+                <div class="flip-chip lo"><span class="v">↘</span><span>?</span></div>
+                <div class="flip-chip lo"><span class="v">→</span><span>?</span></div>
+                <div class="flip-chip lo"><span class="v">↓</span><span>?</span></div>
+                <div class="flip-chip lo"><span class="v">↗</span><span>?</span></div>
+                <div class="flip-chip lo"><span class="v">↖</span><span>?</span></div>
+                <div class="flip-chip lo"><span class="v">←</span><span>?</span></div>
+                <div class="flip-chip lo"><span class="v">↑</span><span>?</span></div>
+                <div class="flip-chip lo"><span class="v">↙</span><span>?</span></div>
+              </div>
+            </div>
+            <div class="order-step" style="margin-top:14px">
+              Sem ranking — qualquer ordem chega no mesmo resultado. O heap, não a lista, decide quem sai primeiro.
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLIDE 7 — HEURISTICA COMO DESEMPATE -->
+    <section class="slide">
+      <div class="content-row">
+        <div class="col-text">
+          <div class="eyebrow reveal" style="--d:0">O PAPEL DE tipo_distancia AQUI</div>
+          <h2 class="reveal" style="--d:1">Puro desempate — não muda a otimalidade</h2>
+          <p class="lede reveal" style="--d:2">
+            Na BFS e na DFS, a heurística de distância reordenava os vizinhos e mudava qual caminho era encontrado. Aqui, ela só entra como <b style="color:var(--text)">segundo valor da tupla</b> — o desempate.
+          </p>
+          <p class="lede reveal" style="--d:3">
+            O custo real (<span style="color:var(--text)">peso_movimento</span>) já garante o caminho ótimo sozinho. A heurística só decide, entre custos empatados, qual expandir primeiro.
+          </p>
+        </div>
+        <div class="col-visual reveal" style="--d:2">
+          <div class="apps-list">
+            <div class="app-item"><span>manhattan</span><span>|dx| + |dy|</span></div>
+            <div class="app-item"><span>euclidiana</span><span>√(dx² + dy²)</span></div>
+            <div class="app-item"><span>chebyshev</span><span>max(|dx|, |dy|)</span></div>
+            <div class="app-item"><span>octile</span><span>max + (√2 − 1) · min</span></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLIDE 8 — PASSO A PASSO (SIGNATURE) -->
+    <section class="slide slide-rail">
+      <div class="eyebrow reveal" style="--d:0">O ALGORITMO, PASSO A PASSO</div>
+      <h2 class="reveal" style="--d:1; margin-bottom:26px">O processo em execução</h2>
+      <div class="rail reveal" id="rail" style="--d:2; margin-top:22px;">
+        <div class="rail-line" data-step="0"><span class="idx">01</span><span class="dot"></span><span class="txt">heap = [(0.0, 0.0, origem)] · distancias = {origem: 0.0} · fechados = {}</span></div>
+        <div class="rail-line" data-step="1"><span class="idx">02</span><span class="dot"></span><span class="txt">while heap não vazio:</span></div>
+        <div class="rail-line" data-step="2"><span class="idx">03</span><span class="dot"></span><span class="txt">&nbsp;&nbsp;custo, desempate, atual = heappop(heap)</span></div>
+        <div class="rail-line" data-step="3"><span class="idx">04</span><span class="dot"></span><span class="txt">&nbsp;&nbsp;if atual in fechados: continue · senão, fechados.add(atual)</span></div>
+        <div class="rail-line" data-step="4"><span class="idx">05</span><span class="dot"></span><span class="txt">&nbsp;&nbsp;if eh_alvo(atual): destino = atual · break</span></div>
+        <div class="rail-line" data-step="5"><span class="idx">06</span><span class="dot"></span><span class="txt">&nbsp;&nbsp;movimentos = ângulo(atual → alvo) se direcionado · ordem não importa aqui</span></div>
+        <div class="rail-line" data-step="6"><span class="idx">07</span><span class="dot"></span><span class="txt">&nbsp;&nbsp;for vizinho in movimentos:</span></div>
+        <div class="rail-line" data-step="7"><span class="idx">08</span><span class="dot"></span><span class="txt">&nbsp;&nbsp;&nbsp;&nbsp;if válido and não é parede and não fechado:</span></div>
+        <div class="rail-line" data-step="8"><span class="idx">09</span><span class="dot"></span><span class="txt">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;novo_custo = custo + peso_movimento(dx, dy)</span></div>
+        <div class="rail-line" data-step="9"><span class="idx">10</span><span class="dot"></span><span class="txt">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;if novo_custo &lt; distancias.get(vizinho, ∞):</span></div>
+        <div class="rail-line" data-step="10"><span class="idx">11</span><span class="dot"></span><span class="txt">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;distancias[vizinho] = novo_custo · visitados[vizinho] = atual</span></div>
+        <div class="rail-line" data-step="11"><span class="idx">12</span><span class="dot"></span><span class="txt">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;heappush(heap, (novo_custo, desempate, vizinho))</span></div>
+      </div>
+    </section>
+
+    <!-- SLIDE 9 — VISUALIZACAO -->
+    <section class="slide">
+      <div class="content-row">
+        <div class="col-text">
+          <div class="eyebrow reveal" style="--d:0">VISUALIZAÇÃO</div>
+          <h2 class="reveal" style="--d:1">O número da célula é o custo acumulado</h2>
+          <p class="lede reveal" style="--d:2">
+            Cada número abaixo é o custo total pra chegar naquela célula — não o número de passos. A diagonal sudeste acumula só 0.5 por passo, muito mais barata que os 1.0 ou 1.5 das outras direções.
+          </p>
+          <p class="lede reveal" style="--d:3">
+            Bloqueado em (3,3), o Dijkstra desvia pela combinação mais barata disponível — o alvo em (4,4) sai custando 3.5, mesmo precisando de mais passos que a diagonal pura.
+          </p>
+        </div>
+        <div class="col-visual reveal" style="--d:2">
+          <div class="path-grid" id="costGrid"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLIDE 10 — FAMILIA DE ALGORITMOS -->
+    <section class="slide">
+      <div class="content-row">
+        <div class="col-text">
+          <div class="eyebrow reveal" style="--d:0">A MESMA CLASSE, QUATRO ALGORITMOS</div>
+          <h2 class="reveal" style="--d:1">BFS, DFS, Dijkstra e A* compartilham a base</h2>
+          <p class="lede reveal" style="--d:2">
+            Todos chamam a mesma <b style="color:var(--text)">_obter_movimentos</b>, incluindo o cálculo angular dinâmico do direcionado. Mas aqui, pela primeira vez, <b style="color:var(--accent)">peso_movimento</b> entra em cena de verdade.
+          </p>
+          <p class="lede reveal" style="--d:3">
+            BFS e DFS tratam toda aresta como custo 1 — a direção e a heurística decidem qual caminho sai primeiro. No Dijkstra, é o peso de cada aresta que decide, e o heap só obedece.
+          </p>
+        </div>
+        <div class="col-visual reveal" style="--d:2">
+          <div class="family-grid">
+            <div class="family-card"><div class="fam-name">BFS</div><div class="fam-struct">fila <b>(FIFO)</b><br>camada por camada</div></div>
+            <div class="family-card"><div class="fam-name">DFS</div><div class="fam-struct">pilha <b>(LIFO)</b><br>mergulho + backtracking</div></div>
+            <div class="family-card current"><div class="fam-name">Dijkstra</div><div class="fam-struct">fila de prioridade <b>+ peso</b><br>menor custo acumulado</div></div>
+            <div class="family-card"><div class="fam-name">A*</div><div class="fam-struct">fila de prioridade <b>+ peso + heurística</b><br>custo + estimativa até o alvo</div></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLIDE 11 — COMPLEXIDADE / FECHAMENTO -->
+    <section class="slide">
+      <div class="eyebrow reveal" style="--d:0">COMPLEXIDADE & INSTRUMENTAÇÃO</div>
+      <h2 class="reveal" style="--d:1; margin-bottom:14px">O heap cobra um preço: log V por operação</h2>
+      <div class="big-o reveal" style="--d:2">O((V + E) · log V)</div>
+      <p class="lede reveal" style="--d:3">
+        BFS e DFS custam O(V + E) porque fila e pilha operam em O(1). O heap do Dijkstra não — cada push/pop custa O(log V), daí o fator extra. Cada execução também devolve iterações, nós visitados e tempo, prontos pra comparar com os outros três algoritmos.
+      </p>
+      <div class="apps-list reveal" style="--d:4">
+        <div class="app-item"><span>Rotas com custo heterogêneo</span><span>pedágio, terreno, tráfego</span></div>
+        <div class="app-item"><span>Navegação GPS</span><span>menor custo real, não menor nº de ruas</span></div>
+        <div class="app-item"><span>Roteamento de redes</span><span>links com latências diferentes</span></div>
+        <div class="app-item"><span>Logística e distribuição</span><span>menor custo total de transporte</span></div>
+      </div>
+      <div class="prompt-line reveal" style="--d:5">
+        <span class="caret">$</span> teseu.dijkstra_alg(mapa) <span style="color:var(--text-faint)">→</span> caminho, iterações, visitados, tempo_total
+      </div>
+    </section>
+
+  </div>
+
+  <div class="dots" id="dots"></div>
+
+  <div class="bottom-bar">
+    <div class="slide-count"><b id="curIdx">01</b> / 12</div>
+    <div class="nav-controls">
+      <button class="nav-btn" id="prevBtn" aria-label="Slide anterior">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M15 18l-6-6 6-6"/></svg>
+      </button>
+      <button class="nav-btn" id="nextBtn" aria-label="Próximo slide">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M9 18l6-6-6-6"/></svg>
+      </button>
+    </div>
+  </div>
+
+<script>
+(function(){
+  const deck = document.getElementById('deck');
+  const slides = Array.from(document.querySelectorAll('.slide'));
+  const total = slides.length;
+  const progressFill = document.getElementById('progressFill');
+  const curIdxEl = document.getElementById('curIdx');
+  const dotsWrap = document.getElementById('dots');
+  const prevBtn = document.getElementById('prevBtn');
+  const nextBtn = document.getElementById('nextBtn');
+  let index = 0;
+  let railInterval = null;
+
+  slides.forEach((_, i) => {
+    const d = document.createElement('div');
+    d.className = 'dot' + (i === 0 ? ' active' : '');
+    d.addEventListener('click', () => goTo(i));
+    dotsWrap.appendChild(d);
+  });
+  const dotEls = Array.from(dotsWrap.children);
+
+  function updateChrome(){
+    progressFill.style.width = ((index + 1) / total * 100) + '%';
+    curIdxEl.textContent = String(index + 1).padStart(2, '0');
+    dotEls.forEach((d, i) => d.classList.toggle('active', i === index));
+    prevBtn.classList.toggle('disabled', index === 0);
+    nextBtn.classList.toggle('disabled', index === total - 1);
+  }
+
+  function activateSlide(i){
+    slides.forEach((s, si) => s.classList.toggle('active', si === i));
+    clearInterval(railInterval);
+    if (slides[i].querySelector('#rail')) startRail();
+  }
+
+  function goTo(i){
+    index = Math.max(0, Math.min(total - 1, i));
+    deck.style.transform = `translateX(-${index * 100}vw)`;
+    updateChrome();
+    activateSlide(index);
+  }
+
+  prevBtn.addEventListener('click', () => goTo(index - 1));
+  nextBtn.addEventListener('click', () => goTo(index + 1));
+
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowRight' || e.key === ' ') { e.preventDefault(); goTo(index + 1); }
+    if (e.key === 'ArrowLeft') { e.preventDefault(); goTo(index - 1); }
+  });
+
+  let touchX = null;
+  window.addEventListener('touchstart', e => touchX = e.touches[0].clientX);
+  window.addEventListener('touchend', e => {
+    if (touchX === null) return;
+    const dx = e.changedTouches[0].clientX - touchX;
+    if (dx > 60) goTo(index - 1);
+    if (dx < -60) goTo(index + 1);
+    touchX = null;
+  });
+
+  /* ---------- terminal rail (signature element) ---------- */
+  function startRail(){
+    const lines = Array.from(document.querySelectorAll('.rail-line'));
+    let active = 0;
+    function render(){
+      lines.forEach((l, i) => {
+        l.classList.toggle('done', i < active);
+        l.classList.toggle('active', i === active);
+      });
+    }
+    render();
+    railInterval = setInterval(() => {
+      active = (active + 1) % lines.length;
+      if (active === 0) lines.forEach(l => l.classList.remove('done'));
+      render();
+    }, 1300);
+  }
+
+  /* ---------- cost grid (weighted route around an obstacle) ---------- */
+  (function buildCostGrid(){
+    const grid = document.getElementById('costGrid');
+    const SIZE = 5;
+    grid.style.gridTemplateColumns = `repeat(${SIZE}, 46px)`;
+    // row-major mask, 1 = livre, 0 = bloqueado.
+    const mask = [
+      [1,1,1,1,1],
+      [1,1,1,1,1],
+      [1,1,1,1,1],
+      [1,1,1,0,1],
+      [1,1,1,1,1]
+    ];
+    // custo acumulado ao longo da rota mais barata encontrada pelo Dijkstra
+    const custos = {
+      '0,0': 0.0,
+      '1,1': 0.5,
+      '2,2': 1.0,
+      '3,2': 2.0,
+      '4,3': 2.5,
+      '4,4': 3.5
+    };
+
+    for (let y = 0; y < SIZE; y++){
+      for (let x = 0; x < SIZE; x++){
+        const cell = document.createElement('div');
+        const walkable = mask[y][x] === 1;
+        const isOrigin = x === 0 && y === 0;
+        const isDest = x === SIZE-1 && y === SIZE-1;
+        const key = `${x},${y}`;
+        const onRoute = key in custos;
+
+        cell.className = 'path-cell' +
+          (!walkable ? ' blocked' : '') +
+          (isOrigin ? ' origin' : '') +
+          (isDest ? ' dest' : '') +
+          (onRoute && !isOrigin && !isDest ? ' route' : '');
+
+        if (!walkable){
+          cell.textContent = 'x';
+        } else if (isOrigin){
+          cell.innerHTML = '<span class="cost-num">0.0</span><span>origem</span>';
+        } else if (isDest){
+          cell.innerHTML = `<span class="cost-num">${custos[key].toFixed(1)}</span><span>alvo</span>`;
+        } else if (onRoute){
+          cell.innerHTML = `<span class="cost-num">${custos[key].toFixed(1)}</span>`;
+        }
+
+        grid.appendChild(cell);
+      }
+    }
+  })();
+
+  updateChrome();
+  activateSlide(0);
+})();
+</script>
+</body>
+</html>
